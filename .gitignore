@@ -14,5 +14,6 @@ __pycache__/
 .DS_Store
 # Large raw experiment output (commit summaries and plots, not huge logs)
 experiments/results/*.log
+experiments/results/verify/logs/
 # Demo script logs
 demo-logs/
