@@ -77,6 +77,7 @@ java -jar target/fraud-detector-0.1.0-jar-with-dependencies.jar
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `APP_ID` | `fraud-detector` | Kafka Streams application id; a new id starts with fresh state and a fresh consumer group |
 | `BOOTSTRAP` | `localhost:9092,localhost:9094,localhost:9096` | Kafka bootstrap servers |
 | `GUARANTEE` | `exactly_once_v2` | set to `at_least_once` for the duplicate-alert comparison |
 | `RULES_FILE` | bundled `rules.properties` | file with threshold overrides, no rebuild needed |
