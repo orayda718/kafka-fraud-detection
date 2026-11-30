@@ -32,8 +32,7 @@ Results:
 
 Expected: exactly_once_v2 gives 0 missing and 0 duplicates. at_least_once
 can duplicate alerts emitted after the last offset commit (every 30 s by
-default), mainly for OVER_LIMIT; stateful rules may suppress the replay (see
-experiments/BENCH_VERIFY_PLAN.md).
+default), mainly for OVER_LIMIT; stateful rules may suppress the replay.
 
 Usage (from the repo root, cluster running, detector built with `mvn -q package`):
   python experiments/verify/verify_eos.py --guarantee exactly_once_v2 --fail detector
