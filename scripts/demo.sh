@@ -5,15 +5,16 @@
 #
 #   ./scripts/demo.sh
 #
-# The simulator and dashboard commands are set below; adjust them if their
-# command-line options change.
+# The simulator runs once in the background and receives injection commands
+# (burst | travel | spike | limit) through a named pipe, exactly as if they
+# were typed into its terminal.
 
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 SIMULATOR_CMD=${SIMULATOR_CMD:-"python simulator/simulator.py"}
-INJECT_CMD=${INJECT_CMD:-"python simulator/simulator.py --inject"}   # + burst|travel|spike|limit
-DASHBOARD_CMD=${DASHBOARD_CMD:-"streamlit run dashboard/app.py"}
+DASHBOARD_CMD=${DASHBOARD_CMD:-"python -m streamlit run dashboard/app.py --server.headless true"}
+ALERT_TIMEOUT=${ALERT_TIMEOUT:-60}   # seconds to wait for an injected case to raise its alert
 DETECTOR_JAR=detector/target/fraud-detector-0.1.0-jar-with-dependencies.jar
 VICTIM=${VICTIM:-2}   # 2 or 3 (the helper commands run inside kafka1)
 LOGS=demo-logs
@@ -29,9 +30,13 @@ bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 pause() {
   if [[ "${DEMO_AUTO:-0}" == "1" ]]; then sleep 5; else read -rp $'\n[Enter] next step ' _; fi
 }
+SIM_PIPE="$LOGS/simulator.in"
 cleanup() {
   bold "Stopping demo processes"
+  { echo quit >&3; } 2>/dev/null; sleep 1
+  exec 3>&- 2>/dev/null
   for pid in "${PIDS[@]}" $DETECTOR_PID; do kill "$pid" 2>/dev/null; done
+  rm -f "$SIM_PIPE"
   docker start "kafka$VICTIM" >/dev/null 2>&1
   echo "Logs are in $LOGS/"
 }
@@ -61,13 +66,31 @@ show_alerts() {
     --isolation-level read_committed --timeout-ms 4000 2>/dev/null | tail -n "${1:-5}"
 }
 
+rule_count() {
+  # Committed alerts for one rule so far.
+  $KBIN/kafka-console-consumer.sh $BOOT --topic fraud-alerts --from-beginning \
+    --isolation-level read_committed --timeout-ms 3000 2>/dev/null | grep -c "\"$1\""
+}
+
 inject() {
-  if [[ -f simulator/simulator.py ]]; then
-    echo "\$ $INJECT_CMD $1"
-    $INJECT_CMD "$1"
-  else
-    echo "(simulator/simulator.py isn't in the repo yet, skipping the '$1' injection)"
-  fi
+  # inject <burst|travel|spike|limit> <RULE>: send the command to the running
+  # simulator, then wait until a new alert for RULE is committed.
+  local kind=$1 rule=$2 before now start
+  before=$(rule_count "$rule")
+  echo "> $kind   (typed into the simulator)"
+  echo "$kind" >&3
+  echo "Waiting for a $rule alert (an injection plays out over a few seconds)..."
+  start=$SECONDS
+  while (( SECONDS - start < ALERT_TIMEOUT )); do
+    now=$(rule_count "$rule")
+    if (( now > before )); then
+      echo "$rule alert raised after about $((SECONDS - start)) s:"
+      $KBIN/kafka-console-consumer.sh $BOOT --topic fraud-alerts --from-beginning \
+        --isolation-level read_committed --timeout-ms 3000 2>/dev/null | grep "\"$rule\"" | tail -n 1
+      return 0
+    fi
+  done
+  echo "No $rule alert after ${ALERT_TIMEOUT}s. Check $LOGS/detector.log and $LOGS/simulator.log."
 }
 
 # --- 0. Preconditions ----------------------------------------------------------
@@ -89,34 +112,25 @@ pause
 # --- 2. Pipeline running -------------------------------------------------------
 bold "2. Start the detector, simulator and dashboard"
 start_detector
-if [[ -f simulator/simulator.py ]]; then
-  $SIMULATOR_CMD >>"$LOGS/simulator.log" 2>&1 &
-  PIDS+=($!); echo "Simulator started (log: $LOGS/simulator.log)"
-else
-  echo "(simulator/simulator.py isn't in the repo yet)"
-fi
-if [[ -f dashboard/app.py ]]; then
-  $DASHBOARD_CMD >>"$LOGS/dashboard.log" 2>&1 &
-  PIDS+=($!); echo "Dashboard starting at http://localhost:8501"
-else
-  echo "(dashboard/app.py isn't in the repo yet)"
-fi
+rm -f "$SIM_PIPE"; mkfifo "$SIM_PIPE"
+$SIMULATOR_CMD <"$SIM_PIPE" >>"$LOGS/simulator.log" 2>&1 &
+PIDS+=($!)
+exec 3>"$SIM_PIPE"   # keep the pipe open so the simulator never sees end-of-input
+echo "Simulator started (log: $LOGS/simulator.log)"
+$DASHBOARD_CMD >>"$LOGS/dashboard.log" 2>&1 &
+PIDS+=($!); echo "Dashboard starting at http://localhost:8501"
 sleep 5
 echo "Payments in the log so far: $(payment_count)"
 pause
 
 # --- 3. VELOCITY ---------------------------------------------------------------
 bold "3. Inject a burst -> VELOCITY alert"
-inject burst
-sleep 5
-show_alerts 3
+inject burst VELOCITY
 pause
 
 # --- 4. GEO_MISMATCH -----------------------------------------------------------
 bold "4. Inject impossible travel -> GEO_MISMATCH alert"
-inject travel
-sleep 5
-show_alerts 3
+inject travel GEO_MISMATCH
 pause
 
 # --- 5. Broker failure ---------------------------------------------------------
@@ -129,9 +143,8 @@ sleep 15
 after=$(payment_count)
 echo "Payments still flowing: $before -> $after"
 echo "Kafka UI now shows 2 brokers; partitions that kafka$VICTIM led have new leaders."
-inject spike
-sleep 5
-show_alerts 3
+echo "Detection still works with a broker down:"
+inject spike AMOUNT_SPIKE
 pause
 
 # --- 6. Detector restart -------------------------------------------------------

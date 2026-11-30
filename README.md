@@ -12,10 +12,10 @@ Payment simulator (Python) ──▶ payments ──▶ Fraud detector (Kafka St
 | Component | Tech | Location | Status |
 |---|---|---|---|
 | Cluster + Kafka UI | Docker Compose, Apache Kafka 4.1.0, Kafbat UI 1.5.0 | `docker-compose.yml`, `scripts/` | ready |
-| Fraud detector | Java 17, Kafka Streams, Maven | `detector/` | in progress |
-| Payment simulator | Python, confluent-kafka | `simulator/` | in progress |
-| Live dashboard | Streamlit | `dashboard/` | in progress |
-| Experiments | Python | `experiments/` | in progress |
+| Fraud detector | Java 17, Kafka Streams, Maven | `detector/` | ready |
+| Payment simulator | Python, confluent-kafka | `simulator/` | ready |
+| Live dashboard | Streamlit | `dashboard/` | ready |
+| Experiments | Python | `experiments/` | recovery done; benchmarks and exactly-once check ready to run |
 
 All data comes from the simulator (fixed random seed). There is no external dataset.
 
@@ -73,6 +73,34 @@ mvn -q package                     # also runs the unit tests
 java -jar target/fraud-detector-0.1.0-jar-with-dependencies.jar
 ```
 
+## Run the pipeline
+
+Use three terminals, each in the repo root with the venv active (cluster already running, detector built).
+
+```bash
+# Terminal 1: fraud detector
+java -jar detector/target/fraud-detector-0.1.0-jar-with-dependencies.jar
+
+# Terminal 2: dashboard (opens http://localhost:8501)
+python -m streamlit run dashboard/app.py
+
+# Terminal 3: payment simulator (20 payments/s from 500 cards, seed 42)
+python simulator/simulator.py
+```
+
+While the simulator runs, type a command and press Enter to inject fraud:
+
+| Command | Injects | Expected alert |
+|---|---|---|
+| `burst` | 8 payments on one card within a minute | `VELOCITY` |
+| `travel` | payments from CA, then BR 30 s later | `GEO_MISMATCH` |
+| `spike` | one payment about 10× the card's average | `AMOUNT_SPIKE` |
+| `limit` | one payment above the card's spending limit | `OVER_LIMIT` |
+
+`status` prints counters and `quit` stops cleanly. To run all four injections automatically:
+`python simulator/simulator.py --inject burst,travel,spike,limit --inject-start 20 --inject-every 15`.
+Every injection is logged to `simulator/injected.log`. Settings are in `simulator/config.yaml` (see `--help`).
+
 ### Detector options (environment variables)
 
 | Variable | Default | Purpose |
@@ -86,22 +114,7 @@ Example: `GUARANTEE=at_least_once java -jar target/fraud-detector-0.1.0-jar-with
 
 ## Payment simulator
 
-Run with the venv active, from the repo root:
-
-```bash
-python simulator/simulator.py
-```
-
-On startup the simulator publishes 500 card profiles to `card-profiles`, then streams about 20 normal payments/sec to `payments`. Type a command and press Enter to inject fraud:
-
-| Command | What it sends | Expected alert |
-|---|---|---|
-| `burst` | 8 payments on one card, 1.5 s apart | `VELOCITY` |
-| `travel` | a payment in CA, then one in BR 30 s later | `GEO_MISMATCH` |
-| `spike` | one payment of 10x the card's running average | `AMOUNT_SPIKE` |
-| `limit` | one payment of about 1.3x the card's spending limit | `OVER_LIMIT` |
-
-Add a card ID to target a specific card (`burst card_0042`). Other commands: `status`, `help`, `quit`.
+On startup the simulator publishes 500 card profiles to `card-profiles`, then streams about 20 normal payments/sec to `payments`. The injection commands are listed under [Run the pipeline](#run-the-pipeline); add a card ID to target a specific card (`burst card_0042`), and type `help` to list every command.
 
 Every injection is appended to `simulator/injected.log` (one JSON object per line) after its last payment is sent: type, expected rule, card, all payment IDs, the payment that should trigger the alert, and timestamps. Injections still in progress when you quit are listed on screen but not logged.
 
@@ -123,9 +136,7 @@ python simulator/simulator.py --help
 
 ## Dashboard
 
-```bash
-streamlit run dashboard/app.py      # opens http://localhost:8501
-```
+Started with `python -m streamlit run dashboard/app.py` (see [Run the pipeline](#run-the-pipeline)). If port 8501 is taken, add `--server.port 8502`.
 
 It shows live payments, the most active cards (count, total, average), fraud alerts in red with rule and reason, payments/sec, alert counts by rule and detection latency. It uses its own consumer group (`fraud-dashboard`), so it receives every event without affecting the detector, and reads alerts with `isolation.level=read_committed`. A new group starts from the beginning of the topics; set `DASHBOARD_OFFSET_RESET=latest` or a new `DASHBOARD_GROUP` to change that.
 
@@ -136,7 +147,7 @@ It shows live payments, the most active cards (count, total, average), fraud ale
 DEMO_AUTO=1 ./scripts/demo.sh      # rehearsal mode, no pauses
 ```
 
-The script starts the detector (plus the simulator and dashboard once they're in the repo) and walks through:
+The script starts the detector, simulator and dashboard in the background, types the injection commands into the simulator for you, and waits for each alert to appear. It walks through:
 
 1. the cluster in Kafka UI: 3 brokers, partitions, replicas
 2. live payments on the dashboard
@@ -148,6 +159,24 @@ The script starts the detector (plus the simulator and dashboard once they're in
 It stops everything it started and restarts the killed broker when it exits. Logs go to `demo-logs/`.
 
 ## Experiments
+
+### Throughput and latency benchmarks
+
+```bash
+python experiments/bench/bench.py            # partitions {1,3,6} × acks {0,1,all}, 3 runs each
+python experiments/bench/bench.py --quick    # smoke test
+```
+
+Results go to `experiments/results/bench/`. See the script's `--help`.
+
+### Exactly-once check across a failure
+
+```bash
+python experiments/verify/verify_eos.py --guarantee exactly_once_v2 --fail detector
+python experiments/verify/verify_eos.py --guarantee at_least_once --fail both --runs 3
+```
+
+Matches every alert to the injection that caused it and counts missing and duplicate alerts. Results go to `experiments/results/verify/`.
 
 ### Broker failure and recovery time
 
