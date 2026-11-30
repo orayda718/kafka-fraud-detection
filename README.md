@@ -112,6 +112,34 @@ Every injection is logged to `simulator/injected.log`. Settings are in `simulato
 
 Example: `GUARANTEE=at_least_once java -jar target/fraud-detector-0.1.0-jar-with-dependencies.jar`
 
+## Payment simulator
+
+On startup the simulator publishes 500 card profiles to `card-profiles`, then streams about 20 normal payments/sec to `payments`. The injection commands are listed under [Run the pipeline](#run-the-pipeline); add a card ID to target a specific card (`burst card_0042`), and type `help` to list every command.
+
+Every injection is appended to `simulator/injected.log` (one JSON object per line) after its last payment is sent: type, expected rule, card, all payment IDs, the payment that should trigger the alert, and timestamps. Injections still in progress when you quit are listed on screen but not logged.
+
+Normal traffic never triggers a rule by itself. The simulator mirrors the detector's thresholds (`guards` in `simulator/config.yaml`): at most 4 payments per card per minute, amounts capped at 4x the card's running average and 80% of its limit, and a card only changes country after a gap longer than the `GEO_MISMATCH` window. If you change `rules.properties`, update `guards` to match.
+
+Useful options (all settings are in `simulator/config.yaml`; flags override them):
+
+```bash
+python simulator/simulator.py --seed 7 --rate 10                  # different seed / rate
+python simulator/simulator.py --inject burst,travel,spike,limit \
+    --inject-start 30 --inject-every 15 --duration 120 --no-keyboard   # scripted run
+python simulator/simulator.py --bench --rate 2000 --duration 60 --no-keyboard   # benchmarks
+python simulator/simulator.py --help
+```
+
+- **Reproducible:** the same seed gives the same cards, profiles, amounts and payment IDs. Event times follow the schedule, so on a fresh cluster two scripted runs (`--inject`) produce the same payments apart from the start time. Keyboard injections depend on when you type them.
+- **Restarts are safe:** at startup the simulator replays `payments` to rebuild each card's history (the detector has seen the same history), so it never sends a payment that the detector would wrongly flag. Use `--no-rebuild` to skip this.
+- **`--bench`:** fixed high rate for throughput and latency tests. It turns off the false-alert guards and uses wall-clock timestamps so pipeline latency includes any producer backlog. `--acks 0|1|all` and `--payments-topic` are available for benchmark runs only.
+
+## Dashboard
+
+Started with `python -m streamlit run dashboard/app.py` (see [Run the pipeline](#run-the-pipeline)). If port 8501 is taken, add `--server.port 8502`.
+
+It shows live payments, the most active cards (count, total, average), fraud alerts in red with rule and reason, payments/sec, alert counts by rule and detection latency. It uses its own consumer group (`fraud-dashboard`), so it receives every event without affecting the detector, and reads alerts with `isolation.level=read_committed`. A new group starts from the beginning of the topics; set `DASHBOARD_OFFSET_RESET=latest` or a new `DASHBOARD_GROUP` to change that.
+
 ## Live demo
 
 ```bash

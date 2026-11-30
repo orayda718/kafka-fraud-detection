@@ -17,3 +17,6 @@ experiments/results/*.log
 experiments/results/verify/logs/
 # Demo script logs
 demo-logs/
+
+# Simulator run output (regenerated each run)
+simulator/injected.log
