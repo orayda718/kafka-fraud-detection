@@ -1,5 +1,6 @@
 package ca.uwo.cs4411.fraud;
 
+import java.time.Duration;
 import java.util.Properties;
 
 import org.apache.kafka.common.serialization.Serdes;
@@ -54,7 +55,9 @@ public class FraudDetectorApp {
         System.out.println(topology.describe());
 
         KafkaStreams streams = new KafkaStreams(topology, props);
-        Runtime.getRuntime().addShutdownHook(new Thread(streams::close));
+        // Bound the shutdown: closing commits the open transaction, which can stall while a
+        // broker is down or rejoining. Anything left uncommitted is aborted on the next start.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> streams.close(Duration.ofSeconds(30))));
         streams.start();
     }
 }

@@ -36,6 +36,8 @@ cleanup() {
   { echo quit >&3; } 2>/dev/null; sleep 1
   exec 3>&- 2>/dev/null
   for pid in "${PIDS[@]}" $DETECTOR_PID; do kill "$pid" 2>/dev/null; done
+  # The detector commits its last transaction on the way down; wait for it to exit.
+  for _ in $(seq 1 35); do kill -0 "$DETECTOR_PID" 2>/dev/null || break; sleep 1; done
   rm -f "$SIM_PIPE"
   docker start "kafka$VICTIM" >/dev/null 2>&1
   echo "Logs are in $LOGS/"
@@ -66,31 +68,43 @@ show_alerts() {
     --isolation-level read_committed --timeout-ms 4000 2>/dev/null | tail -n "${1:-5}"
 }
 
-rule_count() {
-  # Committed alerts for one rule so far.
+card_alert() {
+  # Latest committed alert for one card and rule (empty if none yet).
   $KBIN/kafka-console-consumer.sh $BOOT --topic fraud-alerts --from-beginning \
-    --isolation-level read_committed --timeout-ms 3000 2>/dev/null | grep -c "\"$1\""
+    --isolation-level read_committed --timeout-ms 3000 2>/dev/null \
+    | grep "\"card_id\":\"$1\",\"rule\":\"$2\"" | tail -n 1
 }
 
 inject() {
   # inject <burst|travel|spike|limit> <RULE>: send the command to the running
-  # simulator, then wait until a new alert for RULE is committed.
-  local kind=$1 rule=$2 before now start
-  before=$(rule_count "$rule")
+  # simulator, read which card it picked from its log, then wait until that
+  # card's RULE alert is committed.
+  local kind=$1 rule=$2 seen card="" alert start
+  seen=$(grep -c "injecting $kind on" "$LOGS/simulator.log" 2>/dev/null)
   echo "> $kind   (typed into the simulator)"
   echo "$kind" >&3
-  echo "Waiting for a $rule alert (an injection plays out over a few seconds)..."
+  for _ in $(seq 1 20); do
+    if (( $(grep -c "injecting $kind on" "$LOGS/simulator.log" 2>/dev/null) > seen )); then
+      card=$(grep "injecting $kind on" "$LOGS/simulator.log" | tail -n 1 | awk '{print $5}')
+      break
+    fi
+    sleep 0.5
+  done
+  if [[ -z "$card" ]]; then
+    echo "The simulator didn't start the injection. Check $LOGS/simulator.log."
+    return 1
+  fi
+  echo "Injected on $card. Waiting for its $rule alert (an injection plays out over a few seconds)..."
   start=$SECONDS
   while (( SECONDS - start < ALERT_TIMEOUT )); do
-    now=$(rule_count "$rule")
-    if (( now > before )); then
+    alert=$(card_alert "$card" "$rule")
+    if [[ -n "$alert" ]]; then
       echo "$rule alert raised after about $((SECONDS - start)) s:"
-      $KBIN/kafka-console-consumer.sh $BOOT --topic fraud-alerts --from-beginning \
-        --isolation-level read_committed --timeout-ms 3000 2>/dev/null | grep "\"$rule\"" | tail -n 1
+      echo "$alert"
       return 0
     fi
   done
-  echo "No $rule alert after ${ALERT_TIMEOUT}s. Check $LOGS/detector.log and $LOGS/simulator.log."
+  echo "No $rule alert for $card after ${ALERT_TIMEOUT}s. Check $LOGS/detector.log and $LOGS/simulator.log."
 }
 
 # --- 0. Preconditions ----------------------------------------------------------
