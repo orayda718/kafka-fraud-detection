@@ -15,6 +15,9 @@ import ca.uwo.cs4411.fraud.rules.FraudRules;
  * Entry point for the fraud detector.
  *
  * Environment variables:
+ *   APP_ID      Kafka Streams application id (default fraud-detector); also names the
+ *               consumer group, state directory and internal topics, so a new id starts
+ *               with fresh state (used by experiments/verify)
  *   BOOTSTRAP   Kafka bootstrap servers (default: the 3 local brokers)
  *   GUARANTEE   exactly_once_v2 (default) or at_least_once, for the duplicate-alert experiment
  *   RULES_FILE  optional rules.properties overriding the bundled thresholds
@@ -23,7 +26,8 @@ public class FraudDetectorApp {
 
     static Properties config() {
         Properties p = new Properties();
-        p.put(StreamsConfig.APPLICATION_ID_CONFIG, "fraud-detector");
+        p.put(StreamsConfig.APPLICATION_ID_CONFIG,
+              System.getenv().getOrDefault("APP_ID", "fraud-detector"));
         p.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG,
               System.getenv().getOrDefault("BOOTSTRAP", "localhost:9092,localhost:9094,localhost:9096"));
         // Switch to AT_LEAST_ONCE for the duplicate-alert comparison experiment.
@@ -43,6 +47,7 @@ public class FraudDetectorApp {
         Properties props = config();
         RulesConfig rules = RulesConfig.load();
         System.out.println("Rules: " + rules);
+        System.out.println("Application id: " + props.get(StreamsConfig.APPLICATION_ID_CONFIG));
         System.out.println("Processing guarantee: " + props.get(StreamsConfig.PROCESSING_GUARANTEE_CONFIG));
 
         Topology topology = FraudTopology.build(rules, FraudRules.all(), props);
