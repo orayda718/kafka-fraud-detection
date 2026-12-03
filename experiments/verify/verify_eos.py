@@ -127,8 +127,12 @@ def committed_lag(admin, group, topic):
     finally:
         c.close()
     req = ConsumerGroupTopicPartitions(group, [TopicPartition(topic, p) for p in ends])
+    # A fresh admin client and a timeout on every call: a long-lived client sometimes never
+    # completes this request, and a .result() without a timeout then blocks the run forever.
+    # On a timeout the lag is overestimated and the caller simply checks again.
+    fresh = AdminClient({"bootstrap.servers": BOOTSTRAP})
     try:
-        res = admin.list_consumer_group_offsets([req])[group].result()
+        res = fresh.list_consumer_group_offsets([req], request_timeout=10)[group].result(timeout=15)
         committed = {tp.partition: tp.offset for tp in res.topic_partitions}
     except Exception:
         committed = {}
@@ -179,7 +183,7 @@ def read_topic(topic, start_offsets, timeout=60):
 def other_detector_running(admin):
     """True if the default `fraud-detector` app has live members (its alerts would look like duplicates)."""
     try:
-        desc = admin.describe_consumer_groups(["fraud-detector"])["fraud-detector"].result()
+        desc = admin.describe_consumer_groups(["fraud-detector"])["fraud-detector"].result(timeout=15)
         return len(desc.members) > 0
     except Exception:
         return False

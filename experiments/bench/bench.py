@@ -113,7 +113,7 @@ def delete_topic(admin, topic, timeout=60):
         return
     for fut in admin.delete_topics([topic]).values():
         try:
-            fut.result()
+            fut.result(timeout=60)
         except Exception as e:  # already being deleted
             print(f"  warning: deleting {topic}: {e}")
     # Deletion is asynchronous; creating the topic again too early fails.
@@ -134,7 +134,7 @@ def create_topic(admin, topic, partitions, timeout=60):
     while True:
         try:
             for fut in admin.create_topics([new]).values():
-                fut.result()
+                fut.result(timeout=60)
             break
         except Exception as e:  # e.g. TOPIC_ALREADY_EXISTS while a delete finishes
             if time.monotonic() > deadline:
