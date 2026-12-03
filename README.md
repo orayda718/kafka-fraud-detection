@@ -142,7 +142,10 @@ It shows live payments, the most active cards (count, total, average), fraud ale
 
 ## Live demo
 
+Before recording, start from an empty cluster. After experiment runs the `payments` topic holds tens of thousands of payments, and the detector replays them before it reacts, so the first alert can take 40 s instead of about 10 s.
+
 ```bash
+docker compose down -v && docker compose up -d && ./scripts/create-topics.sh   # reset (deletes all data)
 ./scripts/demo.sh                  # press Enter between steps
 DEMO_AUTO=1 ./scripts/demo.sh      # rehearsal mode, no pauses
 ```
