@@ -1,0 +1,7 @@
+started_at,run_id,app_id,guarantee,fail,victim,seed,rate,duration_s,kill_at_s,down_s,payments,injected,correct,missing,duplicates,extra_alerts,false_alerts,alerts_in_run,alerts_ignored_history,VELOCITY_injected,VELOCITY_missing,VELOCITY_duplicates,GEO_MISMATCH_injected,GEO_MISMATCH_missing,GEO_MISMATCH_duplicates,AMOUNT_SPIKE_injected,AMOUNT_SPIKE_missing,AMOUNT_SPIKE_duplicates,OVER_LIMIT_injected,OVER_LIMIT_missing,OVER_LIMIT_duplicates
+2026-11-30T17:56:12,f291473e,verify-f291473e,exactly_once_v2,detector,,765161,20,320,128,10,6462,20,20,0,0,0,0,20,0,5,0,0,5,0,0,5,0,0,5,0,0
+2026-12-03T10:17:32,04838de1,verify-04838de1,exactly_once_v2,detector,,521572,20,320,128,10,6464,20,20,0,0,0,0,20,0,5,0,0,5,0,0,5,0,0,5,0,0
+2026-12-03T10:23:25,64557da3,verify-64557da3,exactly_once_v2,detector,,357442,20,320,128,10,6460,20,20,0,0,0,0,20,0,5,0,0,5,0,0,5,0,0,5,0,0
+2026-12-03T10:29:27,e7314227,verify-e7314227,at_least_once,detector,,324246,20,320,128,10,6460,20,20,0,0,0,27,47,0,5,0,0,5,0,0,5,0,0,5,0,0
+2026-12-03T10:35:56,8c9f43ce,verify-8c9f43ce,at_least_once,detector,,369968,20,320,128,10,6460,20,20,0,0,0,21,41,0,5,0,0,5,0,0,5,0,0,5,0,0
+2026-12-03T10:42:25,a2844c24,verify-a2844c24,at_least_once,detector,,300983,20,320,128,10,6460,20,20,0,0,0,33,53,0,5,0,0,5,0,0,5,0,0,5,0,0
