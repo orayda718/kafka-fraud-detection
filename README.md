@@ -109,6 +109,7 @@ Every injection is logged to `simulator/injected.log`. Settings are in `simulato
 | `BOOTSTRAP` | `localhost:9092,localhost:9094,localhost:9096` | Kafka bootstrap servers |
 | `GUARANTEE` | `exactly_once_v2` | set to `at_least_once` for the duplicate-alert comparison |
 | `RULES_FILE` | bundled `rules.properties` | file with threshold overrides, no rebuild needed |
+| `STATE_DIR` | Kafka Streams default (OS temp folder) | folder for the local state stores; safe to delete, rebuilt from the changelog topics. `demo.sh` uses `demo-logs/streams-state` and clears it on start |
 
 Example: `GUARANTEE=at_least_once java -jar target/fraud-detector-0.1.0-jar-with-dependencies.jar`
 

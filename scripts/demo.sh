@@ -18,11 +18,16 @@ ALERT_TIMEOUT=${ALERT_TIMEOUT:-60}   # seconds to wait for an injected case to r
 DETECTOR_JAR=detector/target/fraud-detector-0.1.0-jar-with-dependencies.jar
 VICTIM=${VICTIM:-2}   # 2 or 3 (the helper commands run inside kafka1)
 LOGS=demo-logs
+# The detector's local state stores. Cleared at the start of each demo: after a cluster
+# reset, a stale copy (for example one the OS half-cleaned from its temp folder) can stop
+# the detector from processing. The changelog topics hold the real state, so this is safe.
+export STATE_DIR="${STATE_DIR:-$LOGS/streams-state}"
 KBIN="docker exec kafka1 /opt/kafka/bin"
 BOOT="--bootstrap-server kafka1:19092"
 
 [[ "$VICTIM" == "1" ]] && { echo "Use VICTIM=2 or 3: the demo runs its Kafka commands inside kafka1."; exit 1; }
 mkdir -p "$LOGS"
+rm -rf "$STATE_DIR"
 PIDS=()
 DETECTOR_PID=""
 

@@ -22,6 +22,8 @@ import ca.uwo.cs4411.fraud.rules.FraudRules;
  *   BOOTSTRAP   Kafka bootstrap servers (default: the 3 local brokers)
  *   GUARANTEE   exactly_once_v2 (default) or at_least_once, for the duplicate-alert experiment
  *   RULES_FILE  optional rules.properties overriding the bundled thresholds
+ *   STATE_DIR   folder for the local state stores (default: Kafka Streams' own,
+ *               under the OS temp folder, which the OS may clean up)
  */
 public class FraudDetectorApp {
 
@@ -31,6 +33,12 @@ public class FraudDetectorApp {
               System.getenv().getOrDefault("APP_ID", "fraud-detector"));
         p.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG,
               System.getenv().getOrDefault("BOOTSTRAP", "localhost:9092,localhost:9094,localhost:9096"));
+        // Local copies of the state stores. Everything in them is also in the changelog topics,
+        // so the folder can be deleted at any time; the detector rebuilds it on start.
+        String stateDir = System.getenv("STATE_DIR");
+        if (stateDir != null && !stateDir.isBlank()) {
+            p.put(StreamsConfig.STATE_DIR_CONFIG, stateDir);
+        }
         // Switch to AT_LEAST_ONCE for the duplicate-alert comparison experiment.
         p.put(StreamsConfig.PROCESSING_GUARANTEE_CONFIG,
               System.getenv().getOrDefault("GUARANTEE", StreamsConfig.EXACTLY_ONCE_V2));
