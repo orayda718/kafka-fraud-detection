@@ -4,6 +4,8 @@ COMPSCI 4411 (Group 25): **Apache Kafka: Architecture, Stream Processing, and a 
 
 A real-time card-payment fraud detector built with Kafka Streams, running on a local 3-broker Apache Kafka cluster (KRaft mode, no ZooKeeper).
 
+**Presentation and live demo (video):** https://www.youtube.com/watch?v=S7SP_QS7_uU
+
 ```
 Payment simulator (Python) ──▶ payments ──▶ Fraud detector (Kafka Streams) ──▶ fraud-alerts ──▶ Dashboard (Streamlit)
           └── seeds ──▶ card-profiles (compacted) ──┘
@@ -15,7 +17,7 @@ Payment simulator (Python) ──▶ payments ──▶ Fraud detector (Kafka St
 | Fraud detector | Java 17, Kafka Streams, Maven | `detector/` | ready |
 | Payment simulator | Python, confluent-kafka | `simulator/` | ready |
 | Live dashboard | Streamlit | `dashboard/` | ready |
-| Experiments | Python | `experiments/` | recovery done; benchmarks and exactly-once check ready to run |
+| Experiments | Python | `experiments/` | ready (results in `experiments/results/`) |
 
 All data comes from the simulator (fixed random seed). There is no external dataset.
 
@@ -228,7 +230,3 @@ simulator/                payment simulator (Python)
 dashboard/                Streamlit dashboard
 experiments/              benchmarks, recovery and exactly-once checks; results/ holds CSVs and plots
 ```
-
-## Contributing
-
-Each person works on their own branch (`infra`, `simulator-dashboard`, `detector-core`, `detector-state`, `bench-verify`) and merges into `main` through a pull request reviewed by a teammate. Don't push directly to `main`. If you need to change a topic, schema or rule threshold, tell the group first.
